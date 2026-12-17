@@ -1,0 +1,634 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>きょうのナビ（予定・手順＋体調）｜エンジンルーム千葉 試作</title>
+<style>
+  :root{
+    --bg:oklch(97% .008 85); --card:oklch(99.5% .003 85); --ink:oklch(26% .03 245); --sub:oklch(48% .025 245); --line:oklch(90% .012 85);
+    --main:oklch(48% .085 235); --main-h:oklch(42% .085 235); --main-soft:oklch(94% .025 235);
+    --ok:oklch(54% .11 150); --ok-soft:oklch(94% .035 150);
+    --warn:oklch(58% .13 60); --warn-soft:oklch(95% .035 70);
+    --ng:oklch(53% .15 30); --ng-soft:oklch(95% .03 30);
+    --c-mood:oklch(58% .15 30); --c-body:oklch(52% .09 195); --c-sleep:oklch(66% .12 75); --c-quick:oklch(48% .085 235); --c-rate:oklch(88% .04 150);
+    --focus:oklch(80% .14 80);
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:"BIZ UDPGothic","Hiragino Kaku Gothic ProN","Hiragino Sans","Meiryo",system-ui,sans-serif;font-size:18px;line-height:1.6}
+  header{background:var(--main);color:var(--card);padding:12px 20px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+  header h1{font-size:22px;margin:0;letter-spacing:.04em}
+  header .sub{font-size:14px;opacity:.85}
+  header .clock{font-size:28px;font-weight:700;font-variant-numeric:tabular-nums;text-align:right;line-height:1.2}
+  header .clock small{display:block;font-size:14px;font-weight:400;opacity:.85}
+  main{max-width:980px;margin:0 auto;padding:16px 18px 40px}
+  .tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:16px;position:sticky;top:0;background:var(--bg);padding:8px 0;z-index:5}
+  .tabs button{padding:12px 6px;border:2px solid var(--main);background:var(--card);color:var(--main);border-radius:12px;font-size:17px;font-weight:700;cursor:pointer;font-family:inherit;position:relative}
+  .tabs button[aria-selected="true"]{background:var(--main);color:var(--card)}
+  .tabs .badge{position:absolute;top:-6px;right:-4px;background:var(--ng);color:var(--card);font-size:12px;border-radius:999px;padding:0 7px;line-height:20px}
+  button:focus-visible,input:focus-visible,textarea:focus-visible,summary:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+  .card{background:var(--card);border-radius:16px;padding:16px 18px;margin-bottom:14px;border:1px solid var(--line)}
+  .q{font-weight:800;font-size:19px;margin-bottom:10px}
+  h2{font-size:18px;margin:18px 0 10px;color:var(--sub)}
+  .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  .btn{border:none;border-radius:10px;padding:10px 14px;font-size:16px;font-weight:700;cursor:pointer;background:var(--main-soft);color:var(--main);font-family:inherit}
+  .btn.primary{background:var(--main);color:var(--card)}
+  .btn.ok{background:var(--ok);color:var(--card)}
+  .btn.ghost{background:transparent;border:1px solid var(--line);color:var(--sub)}
+  .btn.big{font-size:20px;padding:14px 24px}
+  .hidden{display:none!important}
+  /* morning banner */
+  .banner{display:flex;align-items:center;gap:14px;background:var(--warn-soft);border:2px solid var(--warn);border-radius:16px;padding:12px 16px;margin-bottom:14px}
+  .banner .e{font-size:40px}
+  .banner b{font-size:19px}
+  .banner .btn{margin-left:auto}
+  .status{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+  .status span{background:var(--card);border:1px solid var(--line);border-radius:999px;padding:4px 12px;font-size:15px;font-weight:700}
+  /* now/next */
+  .now{background:var(--card);border:3px solid var(--main);border-radius:18px;padding:18px;display:grid;grid-template-columns:100px 1fr;gap:16px;align-items:center;margin-bottom:12px}
+  .now .icon{font-size:70px;text-align:center;line-height:1}
+  .now .label{font-size:14px;color:var(--main);font-weight:700;letter-spacing:.1em}
+  .now .title{font-size:29px;font-weight:800;margin:2px 0;line-height:1.3}
+  .now .time{color:var(--sub)}
+  .bar{height:12px;background:var(--main-soft);border-radius:6px;overflow:hidden;margin-top:10px}
+  .bar > i{display:block;height:100%;background:var(--main);width:0;transition:width .5s}
+  .next{background:var(--main-soft);border-radius:14px;padding:10px 16px;display:flex;align-items:center;gap:14px;margin-bottom:14px}
+  .next .icon{font-size:36px}
+  .next b{font-size:19px}
+  /* quick check */
+  .quick{background:var(--ok-soft);border:2px solid var(--ok);border-radius:16px;padding:14px 16px;margin-bottom:14px}
+  .quick .q{margin-bottom:6px}
+  .quick .ctx{font-size:14px;color:var(--sub);margin-bottom:8px}
+  .faces{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+  .faces button{background:var(--card);border:3px solid transparent;border-radius:14px;padding:8px 4px;cursor:pointer;font-family:inherit;color:var(--ink)}
+  .faces button .f{font-size:38px;display:block;line-height:1.2}
+  .faces button .l{font-size:13px;color:var(--sub)}
+  .faces button[aria-pressed="true"]{border-color:var(--main);background:var(--main-soft)}
+  /* timeline */
+  .list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+  .item{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 14px;display:grid;grid-template-columns:84px 50px 1fr auto;gap:10px;align-items:center}
+  .item .t{font-variant-numeric:tabular-nums;font-weight:700;color:var(--sub);line-height:1.3}
+  .item .t span{font-weight:400;font-size:14px}
+  .item .i{font-size:32px;text-align:center}
+  .item .n{font-size:19px;font-weight:700;line-height:1.4}
+  .item .memo{font-size:14px;color:var(--sub);font-weight:400}
+  .tag{display:inline-block;font-size:12px;font-weight:700;border-radius:999px;padding:0 8px;margin:2px 4px 0 0;line-height:20px}
+  .tag.chk{background:var(--ok-soft);color:var(--ok)}
+  .tag.stp{background:var(--main-soft);color:var(--main)}
+  .tag.got{background:var(--warn-soft);color:var(--warn)}
+  .item.done{opacity:.5}
+  .item.done .n{text-decoration:line-through}
+  .item.current{border:2px solid var(--main);background:var(--main-soft)}
+  details.add{margin-top:14px}
+  details.add summary{cursor:pointer;color:var(--main);font-weight:700;padding:8px 0}
+  form.addf{background:var(--card);border:1px dashed var(--line);border-radius:14px;padding:14px;display:grid;grid-template-columns:120px 120px 1fr;gap:8px;align-items:end}
+  form.addf label{font-size:13px;color:var(--sub);display:flex;flex-direction:column;gap:4px}
+  input[type=time],input[type=text],textarea{font-size:17px;padding:9px;border:1px solid var(--line);border-radius:8px;font-family:inherit;color:var(--ink);background:var(--card)}
+  .icons{display:flex;flex-wrap:wrap;gap:4px}
+  .icons button{font-size:24px;background:var(--card);border:2px solid transparent;border-radius:8px;cursor:pointer;padding:2px 6px}
+  .icons button[aria-pressed="true"]{border-color:var(--main);background:var(--main-soft)}
+  /* steps */
+  .tasks{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px;margin-bottom:16px}
+  .tasks button{background:var(--card);border:2px solid var(--line);border-radius:14px;padding:14px;font-size:18px;font-weight:700;cursor:pointer;text-align:left;display:flex;gap:10px;align-items:center;color:var(--ink);font-family:inherit}
+  .tasks button .e{font-size:32px}
+  .tasks button[aria-pressed="true"]{border-color:var(--main);background:var(--main-soft)}
+  .stepbig{display:grid;grid-template-columns:120px 1fr;gap:18px;align-items:center;min-height:150px}
+  .stepbig .e{font-size:88px;text-align:center}
+  .stepbig .no{color:var(--main);font-weight:800}
+  .stepbig .txt{font-size:28px;font-weight:800;line-height:1.4}
+  .stepbig .hint{color:var(--sub);font-size:16px;margin-top:6px}
+  .dots{display:flex;gap:6px;margin:16px 0}
+  .dots span{flex:1;height:10px;border-radius:5px;background:var(--line)}
+  .dots span.d{background:var(--ok)} .dots span.c{background:var(--main)}
+  /* morning form */
+  .sleep{display:flex;align-items:center;gap:14px}
+  .sleep input{flex:1;accent-color:var(--c-sleep);height:30px}
+  .sleep output{font-size:26px;font-weight:800;min-width:110px;text-align:right;color:var(--warn)}
+  .chips{display:flex;flex-wrap:wrap;gap:8px}
+  .chips button{border:2px solid var(--line);background:var(--card);border-radius:999px;padding:6px 14px;font-size:16px;cursor:pointer;font-family:inherit;color:var(--ink)}
+  .chips button[aria-pressed="true"]{border-color:var(--main);background:var(--main-soft);font-weight:700}
+  textarea{width:100%;min-height:70px}
+  .clog{list-style:none;margin:0;padding:0}
+  .clog li{display:flex;gap:12px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}
+  .clog .f{font-size:28px}
+  .clog .tm{font-variant-numeric:tabular-nums;color:var(--sub);width:52px}
+  /* review */
+  .alert{background:var(--ng-soft);border-left:6px solid var(--ng);border-radius:12px;padding:12px 16px;margin-bottom:14px}
+  .alert b{color:var(--ng)}
+  .legend{display:flex;gap:14px;font-size:14px;color:var(--sub);flex-wrap:wrap}
+  .legend i{display:inline-block;width:16px;height:5px;border-radius:2px;vertical-align:middle;margin-right:5px}
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+  .stat{background:var(--bg);border-radius:12px;padding:10px 12px}
+  .stat .k{font-size:13px;color:var(--sub)} .stat .v{font-size:26px;font-weight:800}
+  table{width:100%;border-collapse:collapse;font-size:15px}
+  th,td{padding:7px 6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+  th{color:var(--sub);font-weight:700;font-size:13px;white-space:nowrap}
+  .tip{position:absolute;background:var(--ink);color:var(--card);font-size:13px;padding:6px 10px;border-radius:8px;pointer-events:none;white-space:nowrap;opacity:0;transition:opacity .15s}
+  .toast{position:fixed;width:max-content;max-width:90vw;text-align:center;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ok);color:var(--card);padding:12px 22px;border-radius:999px;font-weight:700;opacity:0;transition:opacity .3s;pointer-events:none;z-index:9}
+  .toast.show{opacity:1}
+  .note{font-size:14px;color:var(--sub);margin-top:24px;border-top:1px solid var(--line);padding-top:12px}
+  @media (max-width:680px){
+    .tabs button{font-size:13px;padding:8px 2px;white-space:nowrap;letter-spacing:-.02em}
+    .now{grid-template-columns:70px 1fr}.now .icon{font-size:52px}.now .title{font-size:23px}
+    .item{grid-template-columns:64px 40px 1fr}.item .act{grid-column:1/-1}
+    form.addf{grid-template-columns:1fr 1fr}
+    .stepbig{grid-template-columns:1fr;text-align:center}
+    .faces button .f{font-size:30px}.faces button .l{font-size:11px}
+    .stats{grid-template-columns:1fr 1fr}
+    .banner{flex-wrap:wrap}.banner .btn{margin-left:0}
+  }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>🧭 きょうのナビ</h1>
+    <div class="sub">予定・手順・体調チェックを、ひとつのアプリで</div>
+  </div>
+  <div class="clock"><span id="clock">--:--</span><small id="date"></small></div>
+</header>
+
+<main>
+  <nav class="tabs" role="tablist">
+    <button role="tab" aria-selected="true" data-tab="home">🏠 きょう</button>
+    <button role="tab" aria-selected="false" data-tab="steps">🪜 手順</button>
+    <button role="tab" aria-selected="false" data-tab="cond">🌤️ 体調<span class="badge hidden" id="condBadge">!</span></button>
+    <button role="tab" aria-selected="false" data-tab="review">📈 ふりかえり</button>
+  </nav>
+
+  <!-- ========== きょう ========== -->
+  <section id="tab-home">
+    <div class="banner hidden" id="morningBanner">
+      <div class="e">☀️</div>
+      <div><b>まずは朝の体調チェック</b><div style="font-size:15px;color:var(--sub)">30秒で、きもち・からだ・ねむりを記録しよう</div></div>
+      <button class="btn primary big" data-goto="cond">記録する ▶</button>
+    </div>
+    <div class="status" id="statusChips"></div>
+
+    <div class="now">
+      <div class="icon" id="nowIcon">⏳</div>
+      <div>
+        <div class="label">いま</div>
+        <div class="title" id="nowTitle">—</div>
+        <div class="time" id="nowTime"></div>
+        <div class="row" id="nowActs" style="margin-top:6px"></div>
+        <div class="bar"><i id="nowBar"></i></div>
+      </div>
+    </div>
+
+    <div class="quick hidden" id="quickHome"></div>
+
+    <div class="next" id="nextCard">
+      <div class="icon" id="nextIcon">➡️</div>
+      <div><div style="font-size:14px;color:var(--main);font-weight:700">つぎは</div><b id="nextTitle">—</b> <span id="nextIn" style="color:var(--sub)"></span></div>
+    </div>
+
+    <div class="row" style="justify-content:space-between">
+      <h2>きょうの流れ</h2>
+      <div class="row">
+        <button class="btn ghost" id="anyCheck">🌤️ いまの調子を記録</button>
+        <button class="btn ghost" id="loadSample">見本の予定にもどす</button>
+      </div>
+    </div>
+    <ul class="list" id="list"></ul>
+
+    <details class="add">
+      <summary>＋ 予定を追加する</summary>
+      <form class="addf" id="addForm">
+        <label>はじまり<input type="time" id="fStart" required value="15:00"></label>
+        <label>おわり<input type="time" id="fEnd" required value="15:30"></label>
+        <label>やること<input type="text" id="fName" required placeholder="例：メール練習" maxlength="20"></label>
+        <div style="grid-column:1/-1">
+          <div style="font-size:13px;color:var(--sub)">アイコンをえらぶ</div>
+          <div class="icons" id="iconPick"></div>
+        </div>
+        <label style="grid-column:1/-1;flex-direction:row;align-items:center;font-size:15px;color:var(--ink)"><input type="checkbox" id="fCheck" style="width:20px;height:20px"> おわったら「いまの調子」をきく</label>
+        <button class="btn primary" type="submit" style="grid-column:1/-1">追加する</button>
+      </form>
+    </details>
+  </section>
+
+  <!-- ========== 手順 ========== -->
+  <section id="tab-steps" class="hidden">
+    <h2>どの作業をする？</h2>
+    <div class="tasks" id="taskList"></div>
+    <div class="card" style="padding:22px">
+      <div class="stepbig">
+        <div class="e" id="sEmoji">👆</div>
+        <div>
+          <div class="no" id="sNo">作業をえらんでね</div>
+          <div class="txt" id="sTxt">上のボタンから作業をえらぶと、ひとつずつ手順が出てきます。</div>
+          <div class="hint" id="sHint"></div>
+        </div>
+      </div>
+      <div class="dots" id="dots"></div>
+      <div class="row" style="justify-content:space-between">
+        <button class="btn ghost" id="prev">◀ もどる</button>
+        <span id="sTimer" style="font-size:15px;color:var(--sub)"></span>
+        <button class="btn ok big" id="nextStep">できた！ ▶</button>
+      </div>
+      <div class="quick hidden" id="quickSteps" style="margin:16px 0 0"></div>
+    </div>
+  </section>
+
+  <!-- ========== 体調 ========== -->
+  <section id="tab-cond" class="hidden">
+    <div class="card">
+      <div class="row" style="justify-content:space-between"><div class="q" style="margin:0">☀️ 朝の体調チェック</div><span id="already" style="font-size:14px;color:var(--ok);font-weight:700"></span></div>
+    </div>
+    <div class="card"><div class="q">きもちは？</div><div class="faces" data-key="mood"></div></div>
+    <div class="card"><div class="q">からだの調子は？</div><div class="faces" data-key="body"></div></div>
+    <div class="card"><div class="q">ねむった時間は？</div>
+      <div class="sleep"><input type="range" id="sleep" min="0" max="12" step="0.5" value="7" aria-label="睡眠時間"><output id="sleepOut">7 時間</output></div></div>
+    <div class="card"><div class="q">あてはまるもの（いくつでも）</div><div class="chips" id="tags"></div></div>
+    <div class="card">
+      <div class="q">ひとことメモ <span style="font-weight:400;font-size:14px;color:var(--sub)">（なくてもOK）</span></div>
+      <textarea id="memo" maxlength="140" placeholder="例：きのうは早く寝られた／朝ごはん食べた"></textarea>
+      <label style="display:flex;gap:8px;align-items:center;margin-top:10px;font-size:16px"><input type="checkbox" id="share" style="width:22px;height:22px"> 支援員さんと話したいことがある</label>
+    </div>
+    <button class="btn primary big" id="saveMorning" style="width:100%">記録する</button>
+
+    <div class="card" style="margin-top:18px">
+      <div class="q">🕒 きょうの「いまの調子」</div>
+      <ul class="clog" id="clog"></ul>
+    </div>
+  </section>
+
+  <!-- ========== ふりかえり ========== -->
+  <section id="tab-review" class="hidden">
+    <div id="alertBox"></div>
+    <div class="card">
+      <div class="row" style="justify-content:space-between">
+        <div class="q" style="margin:0">ここ14日のようす</div>
+        <div class="legend">
+          <span><i style="background:var(--c-mood)"></i>きもち（朝）</span>
+          <span><i style="background:var(--c-body)"></i>からだ（朝）</span>
+          <span><i style="background:var(--c-quick)"></i>日中の調子</span>
+          <span><i style="background:var(--c-sleep)"></i>ねむり</span>
+          <span><i style="background:var(--c-rate);height:10px"></i>予定の達成率</span>
+        </div>
+      </div>
+      <div style="position:relative"><svg id="chart" viewBox="0 0 800 310" width="100%" role="img" aria-label="14日間の体調と予定達成率のグラフ"></svg><div class="tip" id="tip"></div></div>
+    </div>
+    <div class="card"><div class="q">7日間の平均</div><div class="stats" id="stats"></div></div>
+    <div class="card">
+      <div class="row" style="justify-content:space-between;margin-bottom:8px">
+        <div class="q" style="margin:0">記録の一覧</div>
+        <div class="row">
+          <button class="btn ghost" id="csv">⬇ CSVで書き出す（支援員さん用）</button>
+          <button class="btn ghost" id="demo">見本データを入れる</button>
+          <button class="btn ghost" id="clear">全部消す</button>
+        </div>
+      </div>
+      <div style="overflow-x:auto"><table id="tbl"></table></div>
+    </div>
+  </section>
+
+  <p class="note">試作版（プロトタイプ）です。記録はこの端末のブラウザの中だけに保存され、外には送られません。医療的な判断には使わず、体調が心配なときは支援員さんや主治医に相談してください。</p>
+</main>
+<div class="toast" id="toast"></div>
+
+<script>
+/* ================= データ定義 ================= */
+const ICONS=["🌅","🗣️","💻","☕","🍱","📦","🧹","👥","📝","📞","✉️","🚶","📚","🧘","💊","🏠"];
+const FACES={
+  mood:[["😣","とてもつらい"],["😟","すこしつらい"],["😐","ふつう"],["🙂","よい"],["😄","とてもよい"]],
+  body:[["🤒","とてもわるい"],["😷","すこしわるい"],["😐","ふつう"],["🙂","よい"],["💪","とてもよい"]],
+  quick:[["😣","しんどい"],["😟","ちょっと つかれた"],["😐","ふつう"],["🙂","げんき"],["😄","とても げんき"]]
+};
+const TAGS=["頭がいたい","おなかの調子","ねむい","イライラ","不安","やる気あり","薬のんだ","朝ごはん食べた","人と話した"];
+/* chk: "morning"=朝の体調チェック / "quick"=おわったら いまの調子 をきく, task=手順モードのID */
+const SAMPLE=[
+  {s:"09:30",e:"09:45",i:"🌅",n:"朝礼・体調チェック",m:"朝の体調チェックを入力",chk:"morning"},
+  {s:"09:45",e:"10:45",i:"💻",n:"PC訓練（Excel）",m:"テキスト第3章",chk:"quick"},
+  {s:"10:45",e:"11:00",i:"☕",n:"休憩",m:"水分をとろう"},
+  {s:"11:00",e:"12:00",i:"📦",n:"軽作業（封入）",m:"",task:"fuu",chk:"quick"},
+  {s:"12:00",e:"13:00",i:"🍱",n:"昼休み",m:""},
+  {s:"13:00",e:"14:00",i:"👥",n:"グループワーク",m:"テーマ：報連相",chk:"quick"},
+  {s:"14:00",e:"14:15",i:"☕",n:"休憩",m:""},
+  {s:"14:15",e:"15:00",i:"✉️",n:"メール練習・日報",m:"支援員さんに日報を送る",task:"mail",chk:"quick"},
+  {s:"15:00",e:"15:15",i:"🧹",n:"清掃・終礼",m:"",task:"clean"}
+];
+const TASKS=[
+  {id:"fuu",e:"📦",n:"封入作業",steps:[
+    {e:"🧤",t:"机の上をかたづける",h:"作業に使わないものはカゴへ"},
+    {e:"📄",t:"チラシを3つ折りにする",h:"角をそろえてから折る"},
+    {e:"✉️",t:"封筒に入れる",h:"折り目が下になるように"},
+    {e:"🔍",t:"宛名と中身をたしかめる",h:"宛名シールがまっすぐか見る"},
+    {e:"🖊️",t:"封をする",h:"のりは端まで"},
+    {e:"🗂️",t:"10通ずつ束ねてトレーへ",h:"数えたらメモに書く"}]},
+  {id:"mail",e:"✉️",n:"メールを送る",steps:[
+    {e:"👤",t:"宛先（あてさき）を入れる",h:"アドレスをコピーして貼る"},
+    {e:"🏷️",t:"件名を書く",h:"例：【日報】12月17日 〇〇"},
+    {e:"🙇",t:"あいさつと名前を書く",h:"お疲れさまです。〇〇です。"},
+    {e:"📝",t:"用件を短く書く",h:"結論 → 理由 の順"},
+    {e:"👀",t:"読みなおす",h:"誤字・宛先・添付をチェック"},
+    {e:"🚀",t:"送信する",h:"送ったら支援員さんに一言"}]},
+  {id:"clean",e:"🧹",n:"そうじ",steps:[
+    {e:"🪟",t:"窓をあけて換気",h:""},
+    {e:"🧽",t:"机をふく",h:"上から下へ、奥から手前へ"},
+    {e:"🧹",t:"床をはく",h:"すみっこも忘れずに"},
+    {e:"🗑️",t:"ゴミをまとめる",h:"燃える／燃えないを分ける"},
+    {e:"🧴",t:"道具をもとの場所へ",h:""}]},
+  {id:"rest",e:"📞",n:"休みの連絡",steps:[
+    {e:"🕗",t:"始業30分前までに連絡",h:"できるだけ早めに"},
+    {e:"📱",t:"事業所に電話（またはメール）",h:"番号はスマホに登録しておく"},
+    {e:"🗣️",t:"名前を言う",h:"「〇〇です。おはようございます」"},
+    {e:"🤒",t:"休む理由を短く伝える",h:"例：熱が38度あります"},
+    {e:"📅",t:"次に来られる日を伝える",h:"わからなければ「また連絡します」"}]}
+];
+
+/* ================= 共通 ================= */
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const pad=n=>String(n).padStart(2,"0");
+const dkey=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const W="日月火水木金土";
+const hhmm=()=>new Date().toTimeString().slice(0,5);
+const toMin=hm=>{const[a,b]=hm.split(":").map(Number);return a*60+b};
+const nowMin=()=>{const d=new Date();return d.getHours()*60+d.getMinutes()+d.getSeconds()/60};
+const keyOf=x=>x.s+"|"+x.n;
+const LS={get(k,d){try{const v=JSON.parse(localStorage.getItem(k));return v??d}catch(e){return d}},set(k,v){localStorage.setItem(k,JSON.stringify(v))}};
+
+let sched=LS.get("er2_sched",null)||SAMPLE.map(x=>({...x}));
+let days=LS.get("er2_days",{});
+let today=dkey(new Date());
+function day(k=today){if(!days[k])days[k]={done:[],morning:null,checks:[],tasks:[],total:0};return days[k]}
+function save(){LS.set("er2_sched",sched);LS.set("er2_days",days)}
+function toast(t){$("toast").textContent=t;$("toast").classList.add("show");clearTimeout(toast._t);toast._t=setTimeout(()=>$("toast").classList.remove("show"),1900)}
+
+/* ================= タブ ================= */
+function go(tab){
+  document.querySelectorAll("[role=tab]").forEach(x=>x.setAttribute("aria-selected",x.dataset.tab===tab));
+  ["home","steps","cond","review"].forEach(t=>$("tab-"+t).classList.toggle("hidden",t!==tab));
+  if(tab==="review")renderReview();
+  if(tab==="cond")loadMorning();
+  window.scrollTo({top:0});
+}
+document.querySelectorAll("[role=tab]").forEach(t=>t.onclick=()=>go(t.dataset.tab));
+document.addEventListener("click",e=>{const g=e.target.closest("[data-goto]");if(g)go(g.dataset.goto)});
+
+/* ================= いまの調子（クイックチェック） ================= */
+let pendingCtx=null; // 「おわった」直後にきく予定名
+function quickHTML(title,ctx){
+  return `<div class="q">🌤️ ${esc(title)}</div><div class="ctx">${ctx?esc(ctx)+" のあと／":""}ボタンをひとつ押すだけでOK</div>
+  <div class="faces">${FACES.quick.map(([f,l],i)=>`<button type="button" data-quick="${i+1}" aria-label="${l}"><span class="f" aria-hidden="true">${f}</span><span class="l">${l}</span></button>`).join("")}</div>
+  <div class="row" style="justify-content:flex-end;margin-top:8px"><button class="btn ghost" data-quick-skip>あとで</button></div>`;
+}
+function bindQuick(box,ctx,after){
+  box.querySelectorAll("[data-quick]").forEach(b=>b.onclick=()=>{
+    const v=+b.dataset.quick;day().checks.push({t:hhmm(),v,ctx:ctx||"いつでも"});save();
+    box.classList.add("hidden");pendingCtx=null;
+    toast(v<=2?"記録しました。むりせず、休けいも大事だよ 🍵":"記録しました 🌱");
+    if(v<=2&&!/支援員/.test(ctx||""))setTimeout(()=>toast("つらいときは、支援員さんに声をかけてね"),2000);
+    after&&after();renderHome();
+  });
+  box.querySelector("[data-quick-skip]").onclick=()=>{box.classList.add("hidden");pendingCtx=null;after&&after()};
+}
+function showQuick(box,title,ctx,after){box.innerHTML=quickHTML(title,ctx);box.classList.remove("hidden");bindQuick(box,ctx,after)}
+$("anyCheck").onclick=()=>{showQuick($("quickHome"),"いまの調子は？","");$("quickHome").scrollIntoView({behavior:"smooth",block:"center"})};
+
+/* ================= きょう ================= */
+function renderHome(){
+  const nk=dkey(new Date());if(nk!==today){today=nk;pendingCtx=null}
+  const D=day();D.total=sched.length;
+  sched.sort((a,b)=>toMin(a.s)-toMin(b.s));
+  const nm=nowMin();
+  const cur=sched.find(x=>toMin(x.s)<=nm&&nm<toMin(x.e));
+  const nxt=sched.find(x=>toMin(x.s)>nm);
+
+  // 朝のチェック
+  $("morningBanner").classList.toggle("hidden",!!D.morning);
+  $("condBadge").classList.toggle("hidden",!!D.morning);
+  const rate=D.total?Math.round(D.done.length/D.total*100):0;
+  const lastQ=D.checks[D.checks.length-1];
+  $("statusChips").innerHTML=
+    `<span>${D.morning?`☀️ 朝の記録 ${FACES.mood[D.morning.mood-1][0]} 済`:"☀️ 朝の記録 まだ"}</span>`+
+    `<span>✔ 予定 ${D.done.length}/${D.total}（${rate}%）</span>`+
+    `<span>🌤️ いまの調子 ${D.checks.length}回${lastQ?`（さいご ${FACES.quick[lastQ.v-1][0]} ${lastQ.t}）`:""}</span>`;
+
+  // いま
+  const acts=$("nowActs");acts.innerHTML="";
+  if(cur){
+    $("nowIcon").textContent=cur.i;$("nowTitle").textContent=cur.n;
+    $("nowTime").textContent=`${cur.s}〜${cur.e}　あと ${Math.ceil(toMin(cur.e)-nm)} 分`+(cur.m?`　／　${cur.m}`:"");
+    $("nowBar").style.width=((nm-toMin(cur.s))/(toMin(cur.e)-toMin(cur.s))*100)+"%";
+    if(cur.task)acts.innerHTML+=`<button class="btn primary" data-open-task="${cur.task}">🪜 手順をひらく</button>`;
+    if(cur.chk==="morning"&&!D.morning)acts.innerHTML+=`<button class="btn primary" data-goto="cond">☀️ 体調チェック</button>`;
+    if(!D.done.includes(keyOf(cur)))acts.innerHTML+=`<button class="btn ok" data-done-key="${esc(keyOf(cur))}">✔ おわった</button>`;
+  }else{
+    $("nowIcon").textContent="🌿";$("nowTitle").textContent=nxt?"予定まで自由時間":"きょうの予定はおわり";
+    $("nowTime").textContent=nxt?"":"おつかれさまでした！";$("nowBar").style.width=nxt?"0%":"100%";
+  }
+  if(nxt){$("nextCard").classList.remove("hidden");$("nextIcon").textContent=nxt.i;$("nextTitle").textContent=`${nxt.s}　${nxt.n}`;$("nextIn").textContent=`（あと ${Math.ceil(toMin(nxt.s)-nm)} 分）`}
+  else $("nextCard").classList.add("hidden");
+
+  // 一覧
+  const ul=$("list");ul.innerHTML="";
+  sched.forEach((x,idx)=>{
+    const k=keyOf(x),isDone=D.done.includes(k);
+    const checked=D.checks.some(c=>c.ctx===x.n);
+    const tags=(x.chk==="morning"?`<span class="tag chk">☀️ 朝の体調チェック</span>`:x.chk==="quick"?`<span class="tag ${checked?"got":"chk"}">🌤️ ${checked?"調子 記録ずみ":"おわったら調子チェック"}</span>`:"")+
+               (x.task?`<span class="tag stp">🪜 手順あり</span>`:"");
+    const li=document.createElement("li");
+    li.className="item"+(isDone?" done":"")+(x===cur?" current":"");
+    li.innerHTML=`<div class="t">${x.s}<br><span>〜${x.e}</span></div><div class="i" aria-hidden="true">${x.i}</div>
+      <div><div class="n">${esc(x.n)}</div>${x.m?`<div class="memo">${esc(x.m)}</div>`:""}${tags?`<div>${tags}</div>`:""}</div>
+      <div class="act row">${x.task?`<button class="btn" data-open-task="${x.task}" aria-label="${esc(x.n)}の手順">🪜</button>`:""}
+        <button class="btn ${isDone?"ghost":"ok"}" data-toggle="${idx}">${isDone?"もどす":"✔ おわった"}</button>
+        <button class="btn ghost" data-del="${idx}" aria-label="${esc(x.n)}を削除">🗑</button></div>`;
+    ul.appendChild(li);
+  });
+  save();
+}
+function markDone(x){
+  const D=day(),k=keyOf(x);
+  if(D.done.includes(k)){D.done=D.done.filter(v=>v!==k);save();renderHome();return}
+  D.done.push(k);save();
+  if(x.chk==="morning"&&!D.morning){renderHome();toast("つぎは朝の体調チェックだよ ☀️");return}
+  if(x.chk==="quick"){pendingCtx=x.n;renderHome();showQuick($("quickHome"),"おつかれさま！ いまの調子は？",x.n);$("quickHome").scrollIntoView({behavior:"smooth",block:"center"});return}
+  renderHome();toast("✔ おわり！");
+}
+document.addEventListener("click",e=>{
+  const t=e.target.closest("[data-toggle]"),r=e.target.closest("[data-del]"),dk=e.target.closest("[data-done-key]"),ot=e.target.closest("[data-open-task]");
+  if(t)markDone(sched[+t.dataset.toggle]);
+  if(dk){const x=sched.find(s=>keyOf(s)===dk.dataset.doneKey);if(x)markDone(x)}
+  if(r&&confirm("この予定を消しますか？")){sched.splice(+r.dataset.del,1);save();renderHome()}
+  if(ot){go("steps");startTask(ot.dataset.openTask)}
+});
+$("loadSample").onclick=()=>{if(confirm("見本の予定にもどしますか？（きょうの ✔ もリセットされます）")){sched=SAMPLE.map(x=>({...x}));day().done=[];save();renderHome()}};
+let pickedIcon=ICONS[0];
+ICONS.forEach(ic=>{const b=document.createElement("button");b.type="button";b.textContent=ic;b.setAttribute("aria-pressed",ic===pickedIcon);
+  b.onclick=()=>{pickedIcon=ic;[...$("iconPick").children].forEach(c=>c.setAttribute("aria-pressed",c.textContent===ic))};$("iconPick").appendChild(b)});
+$("addForm").onsubmit=e=>{e.preventDefault();
+  const s=$("fStart").value,en=$("fEnd").value,n=$("fName").value.trim();
+  if(!n)return;if(toMin(en)<=toMin(s)){alert("おわりの時間は、はじまりより後にしてね");return}
+  sched.push({s,e:en,i:pickedIcon,n,m:"",chk:$("fCheck").checked?"quick":undefined});$("fName").value="";save();renderHome();toast("予定を追加しました");};
+
+/* ================= 手順 ================= */
+let curTask=null,stepIdx=0,stepStart=0;
+TASKS.forEach(tk=>{const b=document.createElement("button");b.dataset.id=tk.id;b.innerHTML=`<span class="e">${tk.e}</span>${tk.n}`;b.setAttribute("aria-pressed","false");
+  b.onclick=()=>startTask(tk.id);$("taskList").appendChild(b)});
+function startTask(id){curTask=TASKS.find(t=>t.id===id);if(!curTask)return;stepIdx=0;stepStart=Date.now();$("quickSteps").classList.add("hidden");
+  [...$("taskList").children].forEach(c=>c.setAttribute("aria-pressed",c.dataset.id===id));renderStep()}
+function renderStep(){
+  if(!curTask)return;const n=curTask.steps.length;
+  $("dots").innerHTML=curTask.steps.map((_,i)=>`<span class="${i<stepIdx?"d":i===stepIdx?"c":""}"></span>`).join("");
+  if(stepIdx>=n){
+    const sec=Math.round((Date.now()-stepStart)/1000);
+    $("sEmoji").textContent="🎉";$("sNo").textContent=curTask.n;$("sTxt").textContent="ぜんぶできました！";
+    $("sHint").textContent=`かかった時間：${Math.floor(sec/60)}分${sec%60}秒　支援員さんに「終わりました」と報告しよう`;
+    $("nextStep").textContent="もう一回";$("sTimer").textContent="";return;
+  }
+  const st=curTask.steps[stepIdx];
+  $("sEmoji").textContent=st.e;$("sNo").textContent=`${curTask.n}　手順 ${stepIdx+1} / ${n}`;
+  $("sTxt").textContent=st.t;$("sHint").textContent=st.h?("💡 "+st.h):"";
+  $("nextStep").textContent=stepIdx===n-1?"できた！ おわり 🎉":"できた！ ▶";
+}
+$("nextStep").onclick=()=>{
+  if(!curTask)return;
+  if(stepIdx>=curTask.steps.length){startTask(curTask.id);return}
+  stepIdx++;
+  if(stepIdx>=curTask.steps.length){
+    const sec=Math.round((Date.now()-stepStart)/1000);
+    day().tasks.push({n:curTask.n,sec,t:hhmm()});
+    // 予定の中で、この手順につながっている項目を ✔ にする
+    const x=sched.find(s=>s.task===curTask.id);
+    if(x&&!day().done.includes(keyOf(x)))day().done.push(keyOf(x));
+    save();renderStep();renderHome();
+    showQuick($("quickSteps"),"おつかれさま！ いまの調子は？",x?x.n:curTask.n);
+    return;
+  }
+  renderStep();
+};
+$("prev").onclick=()=>{if(curTask&&stepIdx>0&&stepIdx<curTask.steps.length){stepIdx--;renderStep()}};
+setInterval(()=>{if(curTask&&stepIdx<curTask.steps.length){const s=Math.round((Date.now()-stepStart)/1000);$("sTimer").textContent=`⏱ ${Math.floor(s/60)}:${pad(s%60)}`}},1000);
+
+/* ================= 体調（朝） ================= */
+let form={mood:null,body:null,sleep:7,tags:[],memo:"",share:false};
+document.querySelectorAll("#tab-cond .faces").forEach(box=>{
+  const k=box.dataset.key;
+  FACES[k].forEach(([f,l],i)=>{const b=document.createElement("button");b.type="button";b.innerHTML=`<span class="f" aria-hidden="true">${f}</span><span class="l">${l}</span>`;
+    b.setAttribute("aria-pressed","false");b.setAttribute("aria-label",l);
+    b.onclick=()=>{form[k]=i+1;[...box.children].forEach((c,j)=>c.setAttribute("aria-pressed",j===i))};box.appendChild(b)});
+});
+TAGS.forEach(t=>{const b=document.createElement("button");b.type="button";b.textContent=t;b.setAttribute("aria-pressed","false");
+  b.onclick=()=>{form.tags=form.tags.includes(t)?form.tags.filter(x=>x!==t):[...form.tags,t];b.setAttribute("aria-pressed",form.tags.includes(t))};$("tags").appendChild(b)});
+$("sleep").oninput=e=>{form.sleep=+e.target.value;$("sleepOut").textContent=form.sleep+" 時間"};
+function loadMorning(){
+  const r=day().morning;
+  $("already").textContent=r?`✔ きょうは ${r.t} に記録ずみ（上書きできます）`:"";
+  if(r)form={...r,tags:[...(r.tags||[])]};
+  document.querySelectorAll("#tab-cond .faces").forEach(box=>[...box.children].forEach((c,j)=>c.setAttribute("aria-pressed",form[box.dataset.key]===j+1)));
+  [...$("tags").children].forEach(c=>c.setAttribute("aria-pressed",form.tags.includes(c.textContent)));
+  $("sleep").value=form.sleep;$("sleepOut").textContent=form.sleep+" 時間";$("memo").value=form.memo||"";$("share").checked=!!form.share;
+  const cl=day().checks;
+  $("clog").innerHTML=cl.length?cl.slice().reverse().map(c=>`<li><span class="tm">${c.t}</span><span class="f" aria-hidden="true">${FACES.quick[c.v-1][0]}</span><span><b>${FACES.quick[c.v-1][1]}</b><br><span style="font-size:14px;color:var(--sub)">${esc(c.ctx)}</span></span></li>`).join("")
+    :`<li style="color:var(--sub)">まだありません。予定を「✔ おわった」にすると、ここに記録がたまります。</li>`;
+}
+$("saveMorning").onclick=()=>{
+  if(!form.mood||!form.body){alert("「きもち」と「からだ」をえらんでね");return}
+  form.memo=$("memo").value.trim();form.share=$("share").checked;
+  const D=day();D.morning={...form,t:hhmm()};
+  const m=sched.find(s=>s.chk==="morning");if(m&&!D.done.includes(keyOf(m)))D.done.push(keyOf(m));
+  save();renderHome();toast("記録しました 🌱 きょうもいってらっしゃい");setTimeout(()=>go("home"),700);
+};
+
+/* ================= ふりかえり ================= */
+function lastDays(n){const a=[];for(let i=n-1;i>=0;i--){const d=new Date();d.setDate(d.getDate()-i);a.push(d)}return a}
+const avgQ=D=>D&&D.checks&&D.checks.length?D.checks.reduce((a,c)=>a+c.v,0)/D.checks.length:null;
+const rateOf=D=>D&&D.total?D.done.length/D.total:null;
+function renderReview(){
+  const ds=lastDays(14),svg=$("chart");
+  const L=44,R=44,T=20,B=44,w=800-L-R,h=310-T-B;
+  const x=i=>L+i*(w/13),y5=v=>T+h-(v-1)/4*h,y12=v=>T+h-v/12*h;
+  let s="";
+  // 達成率バー（背景）
+  ds.forEach((d,i)=>{const r=rateOf(days[dkey(d)]);if(r!=null){const bh=r*h;s+=`<rect x="${x(i)-13}" y="${T+h-bh}" width="26" height="${bh}" rx="4" style="fill:var(--c-rate)"/>`}});
+  for(let v=1;v<=5;v++)s+=`<line x1="${L}" x2="${800-R}" y1="${y5(v)}" y2="${y5(v)}" style="stroke:var(--line)"/><text x="${L-8}" y="${y5(v)+5}" font-size="13" text-anchor="end" style="fill:var(--sub)">${v}</text>`;
+  [0,6,12].forEach(v=>s+=`<text x="${800-R+8}" y="${y12(v)+5}" font-size="13" style="fill:var(--warn)">${v}h</text>`);
+  ds.forEach((d,i)=>{const isT=dkey(d)===today;s+=`<text x="${x(i)}" y="${310-20}" font-size="13" text-anchor="middle" style="fill:${isT?"var(--main)":"var(--sub)"}" font-weight="${isT?700:400}">${d.getMonth()+1}/${d.getDate()}</text><text x="${x(i)}" y="${310-4}" font-size="11" text-anchor="middle" style="fill:var(--sub)">${W[d.getDay()]}</text>`});
+  const get={mood:D=>D&&D.morning?D.morning.mood:null,body:D=>D&&D.morning?D.morning.body:null,sleep:D=>D&&D.morning?D.morning.sleep:null,quick:avgQ};
+  [["sleep","var(--c-sleep)",y12,2,"6 5",3.5],["body","var(--c-body)",y5,3,"",5],["mood","var(--c-mood)",y5,3,"",5],["quick","var(--c-quick)",y5,2.5,"2 4",4.5]].forEach(([k,c,yf,sw,da,r])=>{
+    let path="",pen=false;const pts=[];
+    ds.forEach((d,i)=>{const v=get[k](days[dkey(d)]);if(v!=null){path+=(pen?"L":"M")+x(i)+" "+yf(v)+" ";pen=true;pts.push([x(i),yf(v)])}else pen=false});
+    s+=`<path d="${path}" fill="none" style="stroke:${c}" stroke-width="${sw}" ${da?`stroke-dasharray="${da}"`:""} stroke-linecap="round" stroke-linejoin="round"/>`;
+    pts.forEach(([px,py])=>s+= k==="quick"?`<rect x="${px-r}" y="${py-r}" width="${r*2}" height="${r*2}" transform="rotate(45 ${px} ${py})" style="fill:${c};stroke:var(--card)" stroke-width="1.5"/>`
+      :`<circle cx="${px}" cy="${py}" r="${r}" style="fill:${c};stroke:var(--card)" stroke-width="2"/>`);
+  });
+  ds.forEach((d,i)=>{const D=days[dkey(d)];if(D&&D.morning&&D.morning.share)s+=`<text x="${x(i)}" y="${T-4}" font-size="14" text-anchor="middle">💬</text>`;
+    s+=`<rect class="hit" data-i="${i}" x="${x(i)-w/26}" y="${T}" width="${w/13}" height="${h}" fill="transparent"/>`});
+  svg.innerHTML=s;
+  svg.querySelectorAll(".hit").forEach(rc=>{
+    rc.onmouseenter=()=>{const d=ds[+rc.dataset.i],D=days[dkey(d)],tip=$("tip");
+      const parts=[`${d.getMonth()+1}/${d.getDate()}`];
+      if(D&&D.morning)parts.push(`きもち${D.morning.mood} からだ${D.morning.body} ねむり${D.morning.sleep}h`);
+      const q=avgQ(D);if(q!=null)parts.push(`日中${q.toFixed(1)}（${D.checks.length}回）`);
+      const r=rateOf(D);if(r!=null)parts.push(`達成${Math.round(r*100)}%`);
+      tip.textContent=parts.length>1?parts.join("　"):parts[0]+"　記録なし";
+      const bb=svg.getBoundingClientRect();tip.style.left=Math.min(bb.width-330,Math.max(0,(+rc.getAttribute("x"))/800*bb.width-80))+"px";tip.style.top="0px";tip.style.opacity=1};
+    rc.onmouseleave=()=>$("tip").style.opacity=0;
+  });
+
+  // 7日平均
+  const wk=lastDays(7).map(d=>days[dkey(d)]).filter(Boolean);
+  const av=(f)=>{const v=wk.map(f).filter(v=>v!=null);return v.length?(v.reduce((a,b)=>a+b,0)/v.length):null};
+  const f1=v=>v==null?"—":v.toFixed(1);
+  const rt=av(rateOf);
+  $("stats").innerHTML=`<div class="stat"><div class="k">朝のきもち（1〜5）</div><div class="v" style="color:var(--c-mood)">${f1(av(get.mood))}</div></div>
+    <div class="stat"><div class="k">朝のからだ（1〜5）</div><div class="v" style="color:var(--c-body)">${f1(av(get.body))}</div></div>
+    <div class="stat"><div class="k">日中の調子（1〜5）</div><div class="v" style="color:var(--c-quick)">${f1(av(avgQ))}</div></div>
+    <div class="stat"><div class="k">予定の達成率</div><div class="v" style="color:var(--ok)">${rt==null?"—":Math.round(rt*100)}<span style="font-size:15px">%</span></div></div>`;
+
+  // 相談アラート
+  const l3=lastDays(3).map(d=>days[dkey(d)]);
+  const msgs=[];
+  if(l3.every(D=>D&&D.morning&&(D.morning.mood<=2||D.morning.body<=2)))msgs.push("3日つづけて、朝に「つらい・わるい」がついています。");
+  if(l3.every(D=>D&&D.morning&&D.morning.sleep<5))msgs.push("3日つづけて、ねむりが5時間より少なめです。");
+  const T0=days[today];
+  if(T0&&T0.checks.filter(c=>c.v<=2).length>=2)msgs.push("きょうは「しんどい・つかれた」が2回以上あります。休けいをとろう。");
+  if(T0&&T0.morning&&T0.morning.share)msgs.push("きょうは「支援員さんと話したいことがある」にチェックがあります。");
+  $("alertBox").innerHTML=msgs.length?`<div class="alert"><b>💬 支援員さんに相談してみよう</b><br>${msgs.map(esc).join("<br>")}</div>`:"";
+
+  // 一覧
+  const keys=Object.keys(days).filter(k=>{const D=days[k];return D.morning||D.checks.length||D.done.length}).sort().reverse();
+  $("tbl").innerHTML=`<tr><th>日付</th><th>朝のきもち</th><th>朝のからだ</th><th>ねむり</th><th>日中の調子</th><th>予定</th><th>メモ・タグ</th></tr>`+
+    (keys.length?keys.map(k=>{const D=days[k],m=D.morning,q=avgQ(D);
+      return `<tr><td>${k.slice(5).replace("-","/")}</td>
+      <td>${m?FACES.mood[m.mood-1][0]+" "+m.mood:"—"}</td><td>${m?FACES.body[m.body-1][0]+" "+m.body:"—"}</td><td>${m?m.sleep+"h":"—"}</td>
+      <td>${q!=null?`${FACES.quick[Math.round(q)-1][0]} ${q.toFixed(1)}<div style="font-size:12px;color:var(--sub)">${D.checks.length}回</div>`:"—"}</td>
+      <td>${D.total?`${D.done.length}/${D.total}`:"—"}</td>
+      <td>${m&&m.share?"💬 ":""}${esc(m&&m.memo||"")}${m&&m.tags&&m.tags.length?`<div style="color:var(--sub);font-size:13px">${m.tags.map(esc).join("・")}</div>`:""}</td></tr>`}).join("")
+     :`<tr><td colspan="7" style="color:var(--sub)">まだ記録がありません。「見本データを入れる」で、グラフの見え方を試せます。</td></tr>`);
+}
+$("csv").onclick=()=>{
+  const keys=Object.keys(days).sort();
+  const rows=[["日付","朝の記録時刻","きもち(1-5)","からだ(1-5)","睡眠(時間)","タグ","メモ","相談希望","日中の調子 平均(1-5)","日中の調子 回数","日中の調子 くわしく","予定 完了数","予定 総数","達成率(%)","手順モードで終えた作業"]].concat(
+    keys.map(k=>{const D=days[k],m=D.morning||{},q=avgQ(D);
+      return [k,m.t||"",m.mood||"",m.body||"",m.sleep??"",(m.tags||[]).join("・"),m.memo||"",m.share?"あり":"",
+        q==null?"":q.toFixed(1),D.checks.length,D.checks.map(c=>`${c.t} ${c.ctx}:${c.v}`).join(" / "),
+        D.done.length,D.total||"",D.total?Math.round(D.done.length/D.total*100):"",D.tasks.map(t=>`${t.n}(${Math.floor(t.sec/60)}分${t.sec%60}秒)`).join(" / ")]}));
+  const csv="﻿"+rows.map(r=>r.map(v=>`"${String(v).replace(/"/g,'""')}"`).join(",")).join("\r\n");
+  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv"}));a.download=`きょうのナビ_記録_${today}.csv`;a.click();
+};
+$("demo").onclick=()=>{
+  if(!confirm("見本データを入れます（きょう以外の日が上書きされます）。よいですか？"))return;
+  const pat=[[3,3,7,.8],[4,4,7.5,1],[3,3,6,.7],[2,3,5.5,.5],[3,3,6.5,.8],[4,4,7,.9],[4,5,8,1],[3,4,7,.9],[2,2,4.5,.4],[3,3,6,.7],[4,4,7,.9],[4,4,7.5,1],[3,4,6.5,.8]];
+  const ctxs=sched.filter(s=>s.chk==="quick").map(s=>s.n);
+  lastDays(14).slice(0,13).forEach((d,i)=>{
+    const[m,b,sl,r]=pat[i];const total=sched.length,doneN=Math.round(total*r);
+    days[dkey(d)]={morning:{mood:m,body:b,sleep:sl,tags:m<=2?["不安","ねむい"]:["朝ごはん食べた"],memo:m<=2?"よく眠れなかった":"",share:m<=2,t:"09:35"},
+      checks:ctxs.slice(0,Math.max(1,Math.round(ctxs.length*r))).map((c,j)=>({t:["10:45","12:00","14:00","15:00"][j]||"15:00",v:Math.max(1,Math.min(5,m+(j%2?-1:0)+(r>=.9?1:0))),ctx:c})),
+      tasks:[],done:sched.slice(0,doneN).map(keyOf),total};
+  });
+  save();renderReview();
+};
+$("clear").onclick=()=>{if(confirm("記録を全部消します（予定はのこります）。よいですか？")){days={};form={mood:null,body:null,sleep:7,tags:[],memo:"",share:false};save();renderHome();renderReview()}};
+
+/* ================= 時計 ================= */
+function tick(){const d=new Date();$("clock").textContent=d.toTimeString().slice(0,5);$("date").textContent=`${d.getMonth()+1}月${d.getDate()}日（${W[d.getDay()]}）`}
+tick();renderHome();
+setInterval(()=>{tick();if(!$("tab-home").classList.contains("hidden")&&$("quickHome").classList.contains("hidden"))renderHome()},30000);
+</script>
+</body>
+</html>
